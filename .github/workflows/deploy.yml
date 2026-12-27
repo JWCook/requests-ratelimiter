@@ -2,6 +2,7 @@ name: Deploy
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -15,7 +16,7 @@ on:
         default: ''
 
 jobs:
-  # Deploy stable builds on tags only, and pre-release builds from manual trigger ("workflow_dispatch")
+  # Deploy stable builds on tags and main pushes, and pre-release builds from manual trigger ("workflow_dispatch")
   release:
     runs-on: ubuntu-latest
     permissions:
@@ -27,7 +28,7 @@ jobs:
         run: uv python install 3.14
 
       - name: Set pre-release version
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           pre-release-suffix: ${{ github.event.inputs.pre-release-suffix || 'dev' }}
           pre-release-version: ${{ github.event.inputs.pre-release-version || github.run_number }}
@@ -37,7 +38,19 @@ jobs:
           echo "Setting pre-release version to $DEV_VERSION"
           uvx --from=toml-cli toml set --toml-path=pyproject.toml project.version $DEV_VERSION
 
+      - name: Check if version is already published
+        id: check
+        run: |
+          PKG_VERSION=$(uvx --from=toml-cli toml get --toml-path=pyproject.toml project.version)
+          if curl -fsS "https://pypi.org/pypi/requests-ratelimiter/${PKG_VERSION}/json" > /dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build package distributions
+        if: ${{ steps.check.outputs.published != 'true' }}
         run: uv build
       - name: Publish package distributions to PyPI
+        if: ${{ steps.check.outputs.published != 'true' }}
         uses: pypa/gh-action-pypi-publish@release/v1
