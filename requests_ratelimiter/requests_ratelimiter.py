@@ -44,17 +44,23 @@ class LimiterMixin(MIXIN_BASE):
         **kwargs,
     ):
         # Translate request rate values into Rate objects (using millisecond intervals)
-        rates = [
-            _convert_rate(limit, interval)
-            for interval, limit in {
-                int(Duration.SECOND * burst): per_second * burst,
-                int(Duration.MINUTE): per_minute,
-                int(Duration.HOUR): per_hour,
-                int(Duration.DAY): per_day,
-                int(Duration.DAY * 30): per_month,
-            }.items()
-            if limit
-        ]
+        # A burst can span the same interval as another limit (e.g. 60 seconds).
+        # Keep the stricter quota when two rates share a window.
+        rates_by_interval = {}
+        for interval, limit in (
+            (int(Duration.SECOND * burst), per_second * burst),
+            (int(Duration.MINUTE), per_minute),
+            (int(Duration.HOUR), per_hour),
+            (int(Duration.DAY), per_day),
+            (int(Duration.DAY * 30), per_month),
+        ):
+            if not limit:
+                continue
+            rate = _convert_rate(limit, interval)
+            existing = rates_by_interval.get(rate.interval)
+            if existing is None or rate.limit < existing.limit:
+                rates_by_interval[rate.interval] = rate
+        rates = list(rates_by_interval.values())
 
         if rates and not limiter:
             logger.debug(

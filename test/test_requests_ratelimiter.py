@@ -384,6 +384,17 @@ def test_max_delay_raises_on_timeout(mock_sleep):
         session.get(MOCKED_URL)
 
 
+@pytest.mark.parametrize('per_minute, allowed', [(0, 2), (1, 1), (3, 2)])
+def test_burst_window_matching_minute(per_minute, allowed):
+    with get_mock_session(
+        per_second=1 / 30, burst=60, per_minute=per_minute, max_delay=0.01
+    ) as session:
+        for _ in range(allowed):
+            session.get(MOCKED_URL)
+        with pytest.raises(exceptions.Timeout):
+            session.get(MOCKED_URL)
+
+
 @patch_sleep
 def test_burst_allows_consecutive_requests(mock_sleep):
     session = get_mock_session(per_second=1, burst=3)
