@@ -46,7 +46,7 @@ class LimiterMixin(MIXIN_BASE):
         # Translate request rate values into Rate objects (using millisecond intervals)
         # A burst can span the same interval as another limit (e.g. 60 seconds).
         # Keep the stricter quota when two rates share a window.
-        rates_by_interval = {}
+        rates_by_interval: dict[int, Rate] = {}
         for interval, limit in (
             (int(Duration.SECOND * burst), per_second * burst),
             (int(Duration.MINUTE), per_minute),
